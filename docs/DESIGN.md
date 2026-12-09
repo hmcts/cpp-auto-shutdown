@@ -87,6 +87,29 @@ available exception windows, and stack definitions, but no dated requests.
 must not precede its `start`. CI checks this ordering after schema validation because
 the schema validates the two dates independently.
 
+Two further fields:
+- `approved_at` (`YYYY-MM-DD`) is the London date approval was recorded, not the requested
+  start date. It is required when `applied` is `true` and optional otherwise; it is never
+  `null` — omit it. Nothing is written to the file without approval.
+- `weekend` is optional; omit it for a weekday-only exception (never `null`). It requires
+  `days` (a non-empty, duplicate-free list of `saturday`, `sunday`, `bank_holiday`) and
+  `window` (the same four values), and allows no other properties.
+
+```yaml
+- request: 123
+  reference: TEST-123
+  stacks: [DEVCCM99]
+  start: "2027-06-11"        # Friday
+  end: "2027-06-14"          # Monday, inclusive
+  window: "06:00-21:00"      # weekday hours
+  weekend: { days: [saturday], window: "24h" }
+  requester: example-requester
+  approver: example-approver
+  approved_at: "2027-06-01"
+  applied: true
+  justification: "Testing over the weekend."
+```
+
 **state/environments/<env>.json** — observed state. One record per stack, replaced in place,
 never appended. The document requires `environment` (`dev` or `ste`) and `stacks`. Every
 stack record requires `stack`, `stackComponents`, `aggregateStatus`, `observedAt`,
@@ -175,12 +198,28 @@ The stack entries hold identity and ownership only (id, environment, components,
 used_for, urls, notes). The baseline is shared and exceptions live in their own file.
 
 **Exception windows**: `06:00-19:00`, `06:00-21:00`, `06:00-23:00`, `24h`.
-Weekend and bank holiday running needs no separate mechanism — it is an exception whose date
-range includes those days.
+
+**Exception day rules** (agreed target — the dashboard and scheduler do not implement these
+yet and still treat weekends and bank holidays as part of the date range; later tickets change them):
+- An exception applies from `start` through `end`, both inclusive. A window can start on each
+  eligible date in that range.
+- Each date is classified bank holiday first, then Saturday/Sunday, otherwise weekday. A
+  weekday uses `window`. A Saturday, Sunday or bank holiday uses `weekend.window`, but only if
+  that day is in `weekend.days`.
+- A bank holiday must be listed as `bank_holiday` to start a window. Otherwise — including
+  when there is no `weekend` block, and even if it falls on a weekday or a selected Saturday
+  or Sunday — no new window starts that day and the stack normally stays shut down.
+- A `24h` window runs from 06:00 London time until 06:00 the next day, even if that day is
+  not selected or is after `end`. A `24h` window started the previous day therefore still
+  continues until 06:00 on an unselected day, including a bank holiday.
+- Outside a window the baseline applies. The next day's own schedule takes effect at 06:00.
+
+In the example in §3, Friday runs until 21:00, Saturday runs from 06:00 until 06:00 on Sunday,
+Sunday is not selected so it then reverts to the baseline (shut down), and Monday runs until 21:00.
 
 **Bank holidays**: from https://www.api.gov.uk/gds/bank-holidays/ (England & Wales).
-Stacks stay down on a bank holiday unless an applied exception covers it. Cache the response;
-it changes yearly.
+Stacks stay down on a bank holiday unless an applied exception lists `bank_holiday`. Cache
+the response; it changes yearly.
 
 **State now** — from the state record, never inferred from the clock:
 - `started` -> "Up"

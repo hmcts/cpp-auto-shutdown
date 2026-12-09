@@ -14,12 +14,16 @@
 # Keep [] when there are no exceptions; a bare key is YAML null, not an array.
 exceptions: []
 #  - request: 105
-#    reference: CPP-4703
+#    reference: TEST-105
 #    stacks: [DEVCCM08]
-#    start: "2026-09-01"
-#    end: "2026-09-03"
-#    window: "24h"
-#    requester: Varun Vijayagopal
-#    approver: Laxman Kerai
+#    start: "2026-09-04"              # Friday
+#    end: "2026-09-07"                # Monday, inclusive
+#    window: "06:00-21:00"            # weekday hours
+#    weekend:                         # optional; omit for weekday-only exceptions
+#      days: [saturday, sunday]       # any of: saturday, sunday, bank_holiday
+#      window: "24h"                  # hours on those days
+#    requester: example-requester
+#    approver: example-approver
+#    approved_at: "2026-08-28"        # London date approval was recorded; required when applied
 #    applied: true
-#    justification: Artemis upgrade testing — overnight soak run across three nights.
+#    justification: Soak test across the weekend.
