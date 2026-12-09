@@ -174,6 +174,12 @@ test("inline configuration, exceptions and populated state satisfy their schemas
   }
 });
 
+test("the test stacks satisfy the configuration schema", async () => {
+  const [validateStacks] = await getValidators();
+  const stacks = parse(await readFile(new URL("../../config-test/stacks.yaml", import.meta.url), "utf8"));
+  assert.equal(validateStacks(stacks), true, JSON.stringify(validateStacks.errors));
+});
+
 test("state schema accepts empty stacks but rejects missing or non-object stacks", async () => {
   const [, , validate] = await getValidators();
   for (const environment of ["dev", "ste"]) {

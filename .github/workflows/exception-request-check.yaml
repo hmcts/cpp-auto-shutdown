@@ -1,0 +1,121 @@
+name: Exception request check
+
+# Runs when someone opens or edits an exception request issue. It checks the
+# form and comments; it approves and writes nothing. Issue text is untrusted
+# (the repository is public), so it only ever reaches the scripts through
+# environment variables, never inside a shell command.
+
+on:
+  issues:
+    types:
+      - opened
+      - edited
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: exception-request-check-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: >-
+      contains(github.event.issue.labels.*.name, 'exception-request') &&
+      github.event.sender.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Prepare the submitted form
+        id: prepare
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          JUSTIFICATION_FILE: ${{ runner.temp }}/issue-justification.txt
+        run: node scripts/exceptions/prepare-issue.js
+
+      - name: Read the submitted form
+        id: parse
+        uses: stefanbuck/github-issue-parser@44b9b37b3fbcc7948af192ff51e3db4d5c6103ca # v3.1.1
+        with:
+          issue-body: ${{ steps.prepare.outputs.body }}
+          template-path: .github/ISSUE_TEMPLATE/exception-request.yaml
+
+      - name: Check the request
+        id: check
+        env:
+          PARSED_ISSUE: ${{ steps.parse.outputs.jsonString }}
+          COMMENT_FILE: ${{ runner.temp }}/comment.md
+          JUSTIFICATION_FILE: ${{ runner.temp }}/issue-justification.txt
+        run: node scripts/exceptions/run-check.js
+
+      # Runs after a failed step too, so an edit that can no longer be checked
+      # loses `request-valid` instead of keeping a stale label. It then fails the job.
+      - name: Comment and label
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          RESULT: ${{ steps.check.outputs.result }}
+          COMMENT_FILE: ${{ runner.temp }}/comment.md
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          marker='<!-- exception-request-check -->'
+
+          upsert_comment() {
+            local existing
+            existing=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
+              --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- exception-request-check -->"))) | .id' \
+              | sed -n 1p)
+            if [ -n "$existing" ]; then
+              gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F body=@"$COMMENT_FILE" > /dev/null
+            else
+              gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -F body=@"$COMMENT_FILE" > /dev/null
+            fi
+          }
+          add_label() {
+            gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=$1" > /dev/null
+          }
+          remove_label() {
+            local out
+            if ! out=$(gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/$1" 2>&1); then
+              case "$out" in
+                *"HTTP 404"*) ;;
+                *) echo "$out" >&2; return 1 ;;
+              esac
+            fi
+          }
+
+          if [ "$RESULT" = "valid" ]; then
+            upsert_comment
+            add_label "request-valid"
+            remove_label "error-in-form"
+            exit 0
+          fi
+
+          if [ "$RESULT" != "invalid" ]; then
+            printf '%s\n**Exception request check: the check could not run.** This request has not been marked valid. Edit the issue to try again, or ask a maintainer to look at the [failed run](%s).\n' \
+              "$marker" "$RUN_URL" > "$COMMENT_FILE"
+          fi
+          remove_label "request-valid"
+          add_label "error-in-form"
+          upsert_comment
+          if [ "$RESULT" != "invalid" ]; then
+            echo "The request could not be checked." >&2
+            exit 1
+          fi

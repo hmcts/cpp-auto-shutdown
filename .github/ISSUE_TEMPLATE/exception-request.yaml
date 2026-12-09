@@ -1,0 +1,85 @@
+name: Exception request
+description: Ask for a DEV or STE stack to stay up later, or to run at weekends or on bank holidays.
+title: "Exception request: "
+labels: ["exception-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TEST ONLY: the stacks listed here are fictional. Requests cannot change live schedules.
+        A workflow checks the form after you submit it and comments here. If it says the form has a problem, edit this issue and it will re-check.
+        Times are London time. A 24h window starts at 06:00 on a selected date and ends at 06:00 the next day, even if the next day was not selected.
+        A 24h window continuing into a weekend or bank holiday requires human approval.
+        The normal schedule is 06:00-19:00 on weekdays, with weekends and bank holidays off.
+  - type: dropdown
+    id: form_stack
+    attributes:
+      label: Stack
+      description: One stack per request. Submit one request per stack.
+      options:
+        - DEV - TESTDEV01
+        - STE - TESTSTE01
+    validations:
+      required: true
+  - type: input
+    id: form_reference
+    attributes:
+      label: Change or Jira reference
+      description: For example CPP-4880. No spaces.
+    validations:
+      required: true
+  - type: input
+    id: form_start_date
+    attributes:
+      label: Exemption start date
+      description: "Format YYYY-MM-DD, for example 2026-09-04. Plan ahead: a start of today or earlier is not applied retrospectively."
+    validations:
+      required: true
+  - type: input
+    id: form_end_date
+    attributes:
+      label: Exemption end date
+      description: "Format YYYY-MM-DD. The last day the exemption applies, included."
+    validations:
+      required: true
+  - type: dropdown
+    id: form_weekday_window
+    attributes:
+      label: Weekday shutdown exemption
+      description: Hours the stack runs on weekdays within your dates.
+      options:
+        - 06:00-19:00 (normal hours)
+        - 06:00-21:00 (stay up until 21:00)
+        - 06:00-23:00 (stay up until 23:00)
+        - 24h (run all day and night)
+    validations:
+      required: true
+  - type: checkboxes
+    id: form_weekend_days
+    attributes:
+      label: Weekend requirements
+      description: Tick the days on which you need an exception to start. Leave all unticked for none.
+      options:
+        - label: Saturday
+        - label: Sunday
+        - label: Bank holidays
+  - type: dropdown
+    id: form_weekend_window
+    attributes:
+      label: Weekend shutdown exemption
+      description: Hours the stack runs on the days ticked above. Choose Not applicable if you ticked none.
+      options:
+        - Not applicable
+        - 06:00-19:00 (normal hours)
+        - 06:00-21:00 (stay up until 21:00)
+        - 06:00-23:00 (stay up until 23:00)
+        - 24h (run all day and night)
+    validations:
+      required: true
+  - type: textarea
+    id: form_justification
+    attributes:
+      label: Justification
+      description: Why is this needed?
+    validations:
+      required: true
