@@ -336,7 +336,8 @@ the three views cannot drift apart.
 - [ ] `partial` renders as "Partly up", with the down component's chip visibly dim
 - [ ] Stale and never-checked render differently and are not conflated
 - [ ] Exception states use the outcome wording in §7, with consequence text on blocked states
-- [ ] Baseline, delays, weekend presets and bank-holiday suppression all honoured
+- [ ] Baseline, exception windows, selected weekend/bank-holiday days (§6) and bank-holiday
+      suppression all honoured
 - [ ] Data refreshes without a redeploy; failed fetch keeps last good render and warns
 - [ ] Works on a laptop screen without horizontal page scroll; light and dark themes
 - [ ] No secrets or tokens in client-side code

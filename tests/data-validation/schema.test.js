@@ -322,7 +322,7 @@ test("exceptions reject invalid weekend blocks", async () => {
     ["empty days", { days: [], window: "24h" }, "minItems"],
     ["duplicate days", { days: ["saturday", "saturday"], window: "24h" }, "uniqueItems"],
     ["unknown day", { days: ["friday"], window: "24h" }, "enum"],
-    ["weekday name", { days: ["Saturday"], window: "24h" }, "enum"],
+    ["wrong case", { days: ["Saturday"], window: "24h" }, "enum"],
     ["days not a list", { days: "saturday", window: "24h" }, "type"],
     ["missing days", { window: "24h" }, "required"],
     ["missing window", { days: ["saturday"] }, "required"],

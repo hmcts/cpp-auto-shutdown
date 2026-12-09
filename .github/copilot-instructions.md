@@ -51,7 +51,9 @@ See the README for prerequisites and the distinction from ADO authentication pro
   timezone for schedule decisions. Cover BST/GMT boundaries in `tests/dashboard/schedule.test.js`.
 - Every stack uses the weekday baseline of 06:00–19:00 Europe/London. An applied,
   date-bounded exception is the only override and takes precedence over weekends and
-  bank holidays; unapplied exceptions do not affect the schedule.
+  bank holidays; unapplied exceptions do not affect the schedule. The exception schema now
+  also has an optional `weekend` block and an `approved_at` date, with day rules in
+  `docs/DESIGN.md` §6; the dashboard does not apply them yet.
 - Preserve the intent/observation distinction: missing records mean “never checked,”
   `partial` is a known mixed result, and `null` components mean the stack does not have
   that component. Staleness is based on missed scheduled transitions, with the 72-hour
