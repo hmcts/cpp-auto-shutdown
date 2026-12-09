@@ -1,0 +1,32 @@
+# TEST DATA for building the exception request flow (repo-02 onwards).
+# These stacks do not exist. The checker reads this file until cutover, when it
+# will be switched to config/stacks.yaml.
+
+defaults:
+  timezone: Europe/London
+  startup: "06:00"
+  shutdown: "19:00"
+  weekdays_only: true
+  bank_holidays_source: https://www.gov.uk/bank-holidays.json
+
+exception_windows:
+  - "06:00-19:00"
+  - "06:00-21:00"
+  - "06:00-23:00"
+  - "24h"
+
+stacks:
+  - id: TESTDEV01
+    environment: dev
+    components: [AKS, IaaS, PaaS]
+    owner: Platform Operations
+    used_for: Test data for the exception request flow
+    urls: []
+    notes: "Not a real stack."
+  - id: TESTSTE01
+    environment: ste
+    components: [AKS, IaaS, PaaS]
+    owner: Platform Operations
+    used_for: Test data for the exception request flow
+    urls: []
+    notes: "Not a real stack."

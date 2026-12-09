@@ -15,6 +15,11 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/data-validation.yaml'
+      - 'config-test/**'
+      - 'scripts/exceptions/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/exception-request-check.yaml'
+      - 'docs/js/time.js'
   pull_request:
     paths:
       - 'config/**'
@@ -24,6 +29,11 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/data-validation.yaml'
+      - 'config-test/**'
+      - 'scripts/exceptions/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/exception-request-check.yaml'
+      - 'docs/js/time.js'
   workflow_dispatch:
 
 permissions:

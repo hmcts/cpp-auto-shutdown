@@ -18,9 +18,11 @@ In this repo:
   dependencies); CI: `.github/workflows/dashboard-tests.yaml`
 - `tests/data-validation/` — schema and data validation, `npm run test:data` (test-only
   schema dependencies); CI: `.github/workflows/data-validation.yaml`, triggered by changes
-  to `config/**`, `state/environments/**`, or `schemas/**`
+  to `config/**`, `config-test/**`, `state/environments/**`, `schemas/**` or the exception
+  request files listed in §10
 - `config/stacks.yaml` — sample stack configuration (declared intent)
 - `config/exceptions.yaml` — sample dated exception requests (workflow-owned)
+- `config-test/stacks.yaml` — fictional stacks for the exception request form (§10)
 - `schemas/stacks.schema.json` — stack configuration contract
 - `schemas/exceptions.schema.json` — exception request contract
 - `schemas/environment-state.schema.json` — observed-state contract
@@ -345,3 +347,34 @@ the three views cannot drift apart.
       it reaches the DOM — these fields originate in issue forms
 - [ ] Tabs follow the APG tablist pattern: arrow keys, Home/End, roving tabindex
 - [ ] Schedule rules covered by unit tests, including BST boundaries
+
+## 10. Exception request form (TEST ONLY until cutover)
+
+A GitHub issue form collects a request for one DEV or STE stack and a workflow checks it.
+It is checked only: nothing is approved, no exception is written and no schedule changes.
+Approval and recording are a later step, which must revalidate the request itself rather
+than trust the `request-valid` label.
+
+- `.github/ISSUE_TEMPLATE/exception-request.yaml` — the form. It collects the stack,
+  reference, inclusive start and end dates, weekday hours, optional weekend/bank-holiday days
+  with their hours, and a justification. Times are London time.
+- `config-test/stacks.yaml` — fictional stacks. The checker reads this file, not
+  `config/stacks.yaml`. The form's stack dropdown is maintained by hand, and a data test
+  fails if it differs from the DEV/STE stacks in this file. SIT and NFT are never eligible.
+- `scripts/exceptions/` — `prepare-issue.js` keeps the justification aside because the parser
+  splits on `###`; `check-request.js` validates and formats the result; `run-check.js` restores
+  the full justification and runs the check.
+- `.github/workflows/exception-request-check.yaml` — on a labelled issue being opened or
+  edited: parse (`github-issue-parser`, pinned to a commit), check, then update one bot comment
+  and set `request-valid` or `Error in form`. If the request cannot be checked, the run
+  fails, `request-valid` is removed and the comment says so. Issue text reaches scripts only
+  through environment variables. Permissions are `contents: read` and `issues: write`.
+- Issue forms and issue workflows run only from the default branch.
+
+Checks: stack in the file and DEV/STE; reference 1-60 characters, no spaces, starting with a
+letter or number; real dates with the end not before the start or in the past; a start of
+today or earlier is valid with a warning, because exceptions are never applied
+retrospectively; hours from the four windows; weekend hours chosen only with weekend days,
+and a ticked Saturday or Sunday must fall within the dates; justification 1-2,000 characters.
+Bank holidays are not looked up. Cutover points the checker and dropdown at the real
+DEV/STE stacks and removes the test-only wording.
