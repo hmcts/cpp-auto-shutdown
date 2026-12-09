@@ -183,6 +183,14 @@ test("justification length boundary, headings and paragraphs are kept", () => {
   assert.equal(check(valid({ form_justification: text })).request.justification, text);
 });
 
+test("justification line breaks are normalised before the length check", () => {
+  const lines = Array(1000).fill("a").join("\r\n"); // 1,999 characters as typed, 2,998 as stored
+  const { errors, request } = check(valid({ form_justification: lines }));
+  assert.deepEqual(errors, []);
+  assert.equal(request.justification, Array(1000).fill("a").join("\n"));
+  assert.ok(errorsFor({ form_justification: `${lines}\r\nab` }).some(e => /Justification/.test(e)));
+});
+
 test("nonsense input is reported, never thrown", () => {
   for (const input of [null, {}, { form_weekend_days: 5 }, { form_stack: ["x"], form_reference: 7 }]) {
     const { errors, request } = check(input);

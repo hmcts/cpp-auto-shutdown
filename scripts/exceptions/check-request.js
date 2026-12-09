@@ -109,7 +109,7 @@ export function checkRequest(fields, { stacks, today }) {
     }
   }
 
-  const justification = text("form_justification");
+  const justification = text("form_justification").replace(/\r\n?/g, "\n");
   if (!justification || justification.length > MAX_JUSTIFICATION) {
     errors.push(`Justification: required, up to ${MAX_JUSTIFICATION} characters.`);
   }

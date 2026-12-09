@@ -366,7 +366,7 @@ than trust the `request-valid` label.
   the full justification and runs the check.
 - `.github/workflows/exception-request-check.yaml` — on a labelled issue being opened or
   edited: parse (`github-issue-parser`, pinned to a commit), check, then update one bot comment
-  and set `request-valid` or `Error in form`. If the request cannot be checked, the run
+  and set `request-valid` or `error-in-form`. If the request cannot be checked, the run
   fails, `request-valid` is removed and the comment says so. Issue text reaches scripts only
   through environment variables. Permissions are `contents: read` and `issues: write`.
 - Issue forms and issue workflows run only from the default branch.

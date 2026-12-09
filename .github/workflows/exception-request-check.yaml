@@ -93,7 +93,7 @@ jobs:
           }
           remove_label() {
             local out
-            if ! out=$(gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/${1// /%20}" 2>&1); then
+            if ! out=$(gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/$1" 2>&1); then
               case "$out" in
                 *"HTTP 404"*) ;;
                 *) echo "$out" >&2; return 1 ;;
@@ -104,7 +104,7 @@ jobs:
           if [ "$RESULT" = "valid" ]; then
             upsert_comment
             add_label "request-valid"
-            remove_label "Error in form"
+            remove_label "error-in-form"
             exit 0
           fi
 
@@ -113,7 +113,7 @@ jobs:
               "$marker" "$RUN_URL" > "$COMMENT_FILE"
           fi
           remove_label "request-valid"
-          add_label "Error in form"
+          add_label "error-in-form"
           upsert_comment
           if [ "$RESULT" != "invalid" ]; then
             echo "The request could not be checked." >&2
