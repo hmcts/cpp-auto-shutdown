@@ -33,7 +33,7 @@ function exceptionsDocument() {
       request: 105, reference: "TEST-105", stacks: ["TESTSTACK"],
       start: "2026-09-01", end: "2026-09-03", window: "24h",
       requester: "Test Requester", approver: "Test Approver",
-      applied: true, justification: "Schema validation"
+      approved_at: "2026-08-25", applied: true, justification: "Schema validation"
     }]
   };
 }
@@ -288,4 +288,87 @@ test("exception date windows cannot end before they start", async () => {
   const sameDay = structuredClone(exceptions);
   sameDay.exceptions[0].end = sameDay.exceptions[0].start;
   assert.doesNotThrow(() => validateExceptionDocument(sameDay, validateExceptions));
+});
+
+function exceptionWith(mutate) {
+  const document = exceptionsDocument();
+  mutate(document.exceptions[0]);
+  return document;
+}
+
+test("exceptions accept a valid weekend block, and none at all", async () => {
+  const [, validate] = await getValidators();
+  const withoutWeekend = exceptionsDocument();
+  assert.equal("weekend" in withoutWeekend.exceptions[0], false);
+  assert.equal(validate(withoutWeekend), true, JSON.stringify(validate.errors));
+
+  const windows = ["06:00-19:00", "06:00-21:00", "06:00-23:00", "24h"];
+  const dayLists = [
+    ["saturday"], ["sunday"], ["bank_holiday"],
+    ["saturday", "sunday"], ["saturday", "sunday", "bank_holiday"]
+  ];
+  for (const window of windows) {
+    for (const days of dayLists) {
+      const document = exceptionWith(e => { e.weekend = { days, window }; });
+      assert.equal(validate(document), true,
+        `${days} ${window}: ${JSON.stringify(validate.errors)}`);
+    }
+  }
+});
+
+test("exceptions reject invalid weekend blocks", async () => {
+  const [, validate] = await getValidators();
+  const cases = [
+    ["empty days", { days: [], window: "24h" }, "minItems"],
+    ["duplicate days", { days: ["saturday", "saturday"], window: "24h" }, "uniqueItems"],
+    ["unknown day", { days: ["friday"], window: "24h" }, "enum"],
+    ["wrong case", { days: ["Saturday"], window: "24h" }, "enum"],
+    ["days not a list", { days: "saturday", window: "24h" }, "type"],
+    ["missing days", { window: "24h" }, "required"],
+    ["missing window", { days: ["saturday"] }, "required"],
+    ["invalid window", { days: ["saturday"], window: "overnight" }, "enum"],
+    ["extra property", { days: ["saturday"], window: "24h", note: "x" }, "additionalProperties"],
+    ["empty object", {}, "required"],
+    ["null block", null, "type"],
+    ["list block", [], "type"]
+  ];
+  for (const [name, weekend, keyword] of cases) {
+    const document = exceptionWith(e => { e.weekend = weekend; });
+    assert.equal(validate(document), false, `${name}: accepted`);
+    assert.ok(validate.errors.some(error =>
+      error.keyword === keyword && error.instancePath.startsWith("/exceptions/0/weekend")),
+    `${name}: ${JSON.stringify(validate.errors)}`);
+  }
+});
+
+test("applied exceptions require a valid approval date", async () => {
+  const [, validate] = await getValidators();
+  const valid = exceptionWith(e => { e.approved_at = "2026-08-31"; });
+  assert.equal(validate(valid), true, JSON.stringify(validate.errors));
+
+  const missing = exceptionWith(e => { delete e.approved_at; });
+  assert.equal(validate(missing), false, "applied entry without approved_at accepted");
+  assert.ok(validate.errors.some(error =>
+    error.keyword === "required" && error.params.missingProperty === "approved_at"),
+  JSON.stringify(validate.errors));
+
+  const invalid = [null, "", "2026-8-31", "31/08/2026", "2026-08-31T10:00:00Z", "2026-02-30", "2026-13-01", 20260831];
+  for (const approvedAt of invalid) {
+    const document = exceptionWith(e => { e.approved_at = approvedAt; });
+    assert.equal(validate(document), false, `approved_at ${JSON.stringify(approvedAt)} accepted`);
+    assert.ok(validate.errors.some(error => error.instancePath === "/exceptions/0/approved_at"),
+      `${JSON.stringify(approvedAt)}: ${JSON.stringify(validate.errors)}`);
+  }
+});
+
+test("unapplied exceptions may omit the approval date but must not hold an invalid one", async () => {
+  const [, validate] = await getValidators();
+  const omitted = exceptionWith(e => { e.applied = false; e.approver = null; delete e.approved_at; });
+  assert.equal(validate(omitted), true, JSON.stringify(validate.errors));
+
+  const supplied = exceptionWith(e => { e.applied = false; e.approved_at = "2026-08-31"; });
+  assert.equal(validate(supplied), true, JSON.stringify(validate.errors));
+
+  const invalid = exceptionWith(e => { e.applied = false; e.approved_at = "not-a-date"; });
+  assert.equal(validate(invalid), false, "invalid approved_at accepted on an unapplied entry");
 });

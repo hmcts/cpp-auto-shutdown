@@ -3,6 +3,10 @@
   "title": "Schedule exceptions",
   "type": "object",
   "required": ["exceptions"],
+  "$defs": {
+    "window": { "enum": ["06:00-19:00", "06:00-21:00", "06:00-23:00", "24h"] },
+    "date": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+  },
   "properties": {
     "exceptions": {
       "type": "array",
@@ -13,14 +17,34 @@
           "request": { "type": "integer" },
           "reference": { "type": "string" },
           "stacks": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-          "start": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-          "end": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-          "window": { "enum": ["06:00-19:00", "06:00-21:00", "06:00-23:00", "24h"] },
+          "start": { "$ref": "#/$defs/date" },
+          "end": { "$ref": "#/$defs/date" },
+          "window": { "$ref": "#/$defs/window" },
+          "weekend": {
+            "type": "object",
+            "required": ["days", "window"],
+            "additionalProperties": false,
+            "properties": {
+              "days": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "enum": ["saturday", "sunday", "bank_holiday"] }
+              },
+              "window": { "$ref": "#/$defs/window" }
+            }
+          },
           "requester": { "type": "string" },
           "approver": { "type": ["string", "null"] },
+          "approved_at": { "$ref": "#/$defs/date" },
           "applied": { "type": "boolean" },
           "justification": { "type": "string" }
-        }
+        },
+        "if": {
+          "properties": { "applied": { "const": true } },
+          "required": ["applied"]
+        },
+        "then": { "required": ["approved_at"], "properties": { "approved_at": true } }
       }
     }
   }
