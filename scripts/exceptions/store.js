@@ -48,6 +48,25 @@ export function addEntry(text, entry, validate) {
 // protection failure) is a different problem and must fail at once.
 const REJECTED = /\[rejected\]|non-fast-forward|fetch first/i;
 
+// Values that reach a git command line are checked first. Git runs without a shell, but a
+// leading dash would still be read as an option and ".." would leave the repository.
+const SAFE_FILE = /^(?!-)(?!.*\.\.)[\w./-]+$/;
+const SAFE_MESSAGE = /^[^\s-][^\r\n\0]{0,199}$/;
+
+function safeFile(file) {
+  if (typeof file !== "string" || !SAFE_FILE.test(file) || file.startsWith("/")) {
+    throw new Error("Exception file must be a plain relative path");
+  }
+  return file;
+}
+
+function safeMessage(message) {
+  if (typeof message !== "string" || !SAFE_MESSAGE.test(message)) {
+    throw new Error("Commit message must be a single line that does not start with a dash");
+  }
+  return message;
+}
+
 /** Plain git, run without a shell. The token reaches git only through GIT_ASKPASS. */
 export function createGit({ dir, token, run = execFileSync }) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
@@ -66,9 +85,11 @@ export function createGit({ dir, token, run = execFileSync }) {
     },
     /** Returns false when main moved and the push was rejected. Never forces. */
     commitAndPush(file, message) {
-      git("add", "--", file);
-      if (git("diff", "--cached", "--name-only").trim() !== file) throw new Error("Unexpected staged files");
-      git("-c", "user.name=exception-automation", "-c", "user.email=noreply@github.com", "commit", "--quiet", "-m", message);
+      const path = safeFile(file);
+      const subject = safeMessage(message);
+      git("add", "--", path);
+      if (git("diff", "--cached", "--name-only").trim() !== path) throw new Error("Unexpected staged files");
+      git("-c", "user.name=exception-automation", "-c", "user.email=noreply@github.com", "commit", "--quiet", `--message=${subject}`);
       try {
         git("push", "--quiet", "origin", "HEAD:refs/heads/main");
         return true;
@@ -97,7 +118,7 @@ export async function writeException({ git, filePath, file, validate, build, mes
 }
 
 export function createStore({ dir, file, schemaPath, git }) {
-  const filePath = join(dir, file);
+  const filePath = join(dir, safeFile(file));
   const validate = loadValidator(schemaPath);
   return {
     read: async () => parseExceptions(readFileSync(filePath, "utf8"), validate),

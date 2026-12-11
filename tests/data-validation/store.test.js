@@ -150,6 +150,51 @@ test("a git failure that is not a rejected push is reported, not retried", () =>
   }
 });
 
+test("the GitHub client rejects unsafe URL parts before any request is made", async () => {
+  let requests = 0;
+  const fetchImpl = async () => { requests++; return { status: 200, ok: true, json: async () => ({}) }; };
+  const api = githubApi({ token: "t", repo: "o/r", fetchImpl });
+  const bad = [
+    () => api.getIssue("1/../2"), () => api.getIssue(0), () => api.getIssue(1.5), () => api.getIssue(-3),
+    () => api.updateComment("9/../../x", "text"),
+    () => api.removeLabel(1, ".."), () => api.removeLabel(1, "a/b"), () => api.removeLabel(1, "a?b=c"),
+    () => api.teamMembership("o", "..", "someone"), () => api.teamMembership("o/x", "team", "someone"),
+    () => api.teamMembership("o", "team", "../../user"), () => api.teamMembership("o", "team", "a%2e%2e")
+  ];
+  for (const call of bad) await assert.rejects(Promise.resolve().then(call), /Invalid GitHub|not allowed/);
+  for (const repo of ["o", "o/r/extra", "../r", "o/..", "o/r?x=1", ""]) {
+    assert.throws(() => githubApi({ token: "t", repo, fetchImpl }), /Invalid GitHub/, repo);
+  }
+  assert.equal(requests, 0, "no request may be sent with an unsafe value");
+
+  const urls = [];
+  const record = async url => { urls.push(String(url)); return { status: 204, ok: true }; };
+  const safe = githubApi({ token: "t", repo: "hmcts/cpp-auto-shutdown", fetchImpl: record });
+  await safe.removeLabel(7, "pending-approval");
+  await safe.removeLabel(7, "Needs Review");
+  await safe.teamMembership("hmcts", "cpp-auto-shutdown-approvers", "Some-User_1");
+  assert.deepEqual(urls, [
+    "https://api.github.com/repos/hmcts/cpp-auto-shutdown/issues/7/labels/pending-approval",
+    "https://api.github.com/repos/hmcts/cpp-auto-shutdown/issues/7/labels/Needs%20Review",
+    "https://api.github.com/orgs/hmcts/teams/cpp-auto-shutdown-approvers/memberships/Some-User_1"
+  ]);
+});
+
+test("git is never run with an unsafe file path or commit message", () => {
+  const commands = [];
+  const git = createGit({ dir: ".", run: (_command, args) => { commands.push(args); return ""; } });
+  for (const file of ["--force", "-x", "../outside.yaml", "a/../b.yaml", "/etc/passwd", "a b.yaml", "a\nb", "", undefined]) {
+    assert.throws(() => git.commitAndPush(file, "Record #1"), /plain relative path/, String(file));
+  }
+  for (const message of ["--amend", "-m", " leading space", "two\nlines", "nul\0byte", "", "x".repeat(201), undefined]) {
+    assert.throws(() => git.commitAndPush(FILE, message), /single line/, JSON.stringify(message));
+  }
+  assert.deepEqual(commands, [], "nothing may reach git");
+  for (const file of ["../outside.yaml", "-x", "/etc/passwd"]) {
+    assert.throws(() => createStore({ dir: ".", file, schemaPath: SCHEMA, git }), /plain relative path/, file);
+  }
+});
+
 test("the GitHub client tolerates only the documented 404s", async () => {
   const respond = (status, body) => async () => ({ status, ok: status < 400, json: async () => body });
   const api = fetchImpl => githubApi({ token: "t", repo: "o/r", fetchImpl });

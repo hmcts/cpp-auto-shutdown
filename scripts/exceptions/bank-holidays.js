@@ -33,6 +33,6 @@ export async function fetchBankHolidays({ fetchImpl = fetch, warn = console.warn
     warn("Bank-holiday feed has missing or invalid dates");
     return null;
   }
-  const dates = [...new Set(events.map(event => event.date))].sort();
+  const dates = [...new Set(events.map(event => event.date))].sort((a, b) => (a < b ? -1 : 1));
   return { dates, coverageStart: dates[0], coverageEnd: dates[dates.length - 1] };
 }
