@@ -23,6 +23,7 @@ In this repo:
 - `config/stacks.yaml` — sample stack configuration (declared intent)
 - `config/exceptions.yaml` — sample dated exception requests (workflow-owned)
 - `config-test/stacks.yaml` — fictional stacks for the exception request form (§10)
+- `config-test/exceptions.yaml` — fictional exceptions written by the approval workflow (§11)
 - `schemas/stacks.schema.json` — stack configuration contract
 - `schemas/exceptions.schema.json` — exception request contract
 - `schemas/environment-state.schema.json` — observed-state contract
@@ -351,9 +352,8 @@ the three views cannot drift apart.
 ## 10. Exception request form (TEST ONLY until cutover)
 
 A GitHub issue form collects a request for one DEV or STE stack and a workflow checks it.
-It is checked only: nothing is approved, no exception is written and no schedule changes.
-Approval and recording are a later step, which must revalidate the request itself rather
-than trust the `request-valid` label.
+Approval and recording are described in §11. The check never trusts the `request-valid`
+label: every event re-validates the issue.
 
 - `.github/ISSUE_TEMPLATE/exception-request.yaml` — the form. It collects the stack,
   reference, inclusive start and end dates, weekday hours, optional weekend/bank-holiday days
@@ -362,13 +362,14 @@ than trust the `request-valid` label.
   `config/stacks.yaml`. The form's stack dropdown is maintained by hand, and a data test
   fails if it differs from the DEV/STE stacks in this file. SIT and NFT are never eligible.
 - `scripts/exceptions/` — `prepare-issue.js` keeps the justification aside because the parser
-  splits on `###`; `check-request.js` validates and formats the result; `run-check.js` restores
-  the full justification and runs the check.
+  splits on `###`; `check-request.js` validates and formats the result. `run-check.js` is no
+  longer called by the workflow (`run-approval.js` replaced it) and is kept for now.
 - `.github/workflows/exception-request-check.yaml` — on a labelled issue being opened or
-  edited: parse (`github-issue-parser`, pinned to a commit), check, then update one bot comment
-  and set `request-valid` or `error-in-form`. If the request cannot be checked, the run
-  fails, `request-valid` is removed and the comment says so. Issue text reaches scripts only
-  through environment variables. Permissions are `contents: read` and `issues: write`.
+  edited, or `approved`/`denied` being added: parse (`github-issue-parser`, pinned to a
+  commit), then `run-approval.js` checks, decides and records (§11). If an opened or edited
+  request cannot be checked, the run fails, `request-valid` is removed, `error-in-form` is
+  added and the comment says so. Issue text reaches scripts only through environment
+  variables. The workflow token has `contents: read` and `issues: write`.
 - Issue forms and issue workflows run only from the default branch.
 
 Checks: stack in the file and DEV/STE; reference 1-60 characters, no spaces, starting with a
@@ -376,5 +377,56 @@ letter or number; real dates with the end not before the start or in the past; a
 today or earlier is valid with a warning, because exceptions are never applied
 retrospectively; hours from the four windows; weekend hours chosen only with weekend days,
 and a ticked Saturday or Sunday must fall within the dates; justification 1-2,000 characters.
-Bank holidays are not looked up. Cutover points the checker and dropdown at the real
-DEV/STE stacks and removes the test-only wording.
+Bank holidays are not looked up by the form check. Cutover points the checker and dropdown at
+the real DEV/STE stacks and removes the test-only wording.
+
+## 11. Exception approval and recording (TEST ONLY until cutover)
+
+A valid, non-overlapping request is auto-approved or held for a person, then recorded as an
+exception. Slack messages and housekeeping are separate. The writer reads and writes
+`config-test/exceptions.yaml` only (the one `EXCEPTIONS_FILE` setting in `run-approval.js`);
+cutover changes it to `config/exceptions.yaml`. The scheduler and dashboard do not read the
+test file.
+
+**Human approval is needed when any applies** (every reason is listed in the comment):
+1. The request exceeds 2 days (DEV) or 3 days (STE), counting both dates.
+2. It selects Saturday, Sunday or bank-holiday running.
+3. Its weekday window is `24h` and continues into an unselected Saturday, Sunday or bank
+   holiday. A bank holiday takes precedence, and a weekday window does not start on an
+   unselected bank holiday.
+4. Either window is `24h` and the stack already has three or more applied 24-hour requests
+   approved today or in the previous six London dates.
+5. Rule 3 cannot be decided because the GOV.UK England and Wales bank-holiday data is
+   unavailable, invalid or does not cover the dates. The feed is fetched only for a weekday
+   `24h` request that no other rule has caught, and a bad feed never auto-approves.
+
+A request overlapping an applied exception for the same stack is a conflict: it is not
+written or sent for approval, and the comment names the overlapping issues.
+
+**Flow.** No rule applies: write, then comment, add `auto-approved` and close. A rule
+applies: add `pending-approval` and comment with every reason and a hash of the issue body.
+An approver adds `approved` or `denied`. For `approved`, the label is removed first; the
+request must be pending and unchanged since review; the approver must not be the requester
+and must be an **active** member of `cpp-auto-shutdown-approvers`, checked through the API
+(a 404 means not verified). Any other API failure fails the run and approves nothing. The
+label is added back only after a successful write. `denied` closes the request as not
+planned and records nothing. Editing a reviewed request withdraws any approval.
+
+**Recorded once.** After a write, the bot's confirmation carries `<!-- exception-recorded:N -->`.
+If that marker or a stored entry exists, no second entry is ever written, even after pruning.
+A failed write never confirms or closes the issue.
+
+**Writing.** The entry holds the issue number, reference, stack, dates, windows, requester,
+approver (`auto` or the approver's login), `approved_at` and the full justification. Comments
+in the file are kept and the result is validated against the schema. The push goes to `main`
+as a dedicated GitHub App, never forced. On every attempt the latest file is re-read and the
+entries, overlap, policy and issue body re-checked; a rejected push is retried up to three
+times, and any other git failure fails at once. The token reaches git only through
+`GIT_ASKPASS`.
+
+**Access.** A dedicated GitHub App (Contents read/write, Organization members read, no
+webhooks) is installed only on this repository and is on the `main` pull-request bypass list.
+Its ID and key are secrets `EXCEPTION_APP_ID` and `EXCEPTION_APP_PRIVATE_KEY` in the
+`exception-automation` environment, restricted to `main`. `CODEOWNERS` gives the approvers
+the workflow, scripts, form, schemas, test data and package files. Labels used: `exception-request`,
+`request-valid`, `error-in-form`, `pending-approval`, `approved`, `auto-approved`, `denied`.

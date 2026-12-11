@@ -1,0 +1,3 @@
+# TEST DATA only. The approval workflow writes fictional requests here until
+# cutover; nothing in the scheduler or dashboard reads this file.
+exceptions: []

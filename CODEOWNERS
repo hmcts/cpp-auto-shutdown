@@ -7,3 +7,15 @@
 # Automation-written paths. Manual PR edits require an approver's review.
 /config/exceptions.yaml   @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
 /state/                   @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
+
+# Exception automation. The App that writes exceptions bypasses pull requests, so changes
+# to the code, workflow and data it relies on need an approver's review.
+/CODEOWNERS                           @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
+/.github/workflows/                   @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
+/.github/ISSUE_TEMPLATE/              @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
+/scripts/exceptions/                  @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
+/schemas/                             @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
+/config-test/                         @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
+/docs/js/time.js                      @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
+/package.json                         @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
+/package-lock.json                    @hmcts/cpp-auto-shutdown-approvers @hmcts/platform-operations
