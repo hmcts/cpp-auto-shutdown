@@ -1,3 +1,15 @@
 # TEST DATA only. The approval workflow writes fictional requests here until
 # cutover; nothing in the scheduler or dashboard reads this file.
-exceptions: []
+exceptions:
+  - request: 22
+    reference: TEST-001
+    stacks:
+      - TESTDEV01
+    start: "2026-12-14"
+    end: "2026-12-15"
+    window: "06:00-21:00"
+    requester: danielwilsonkainos
+    approver: auto
+    approved_at: "2026-12-11"
+    applied: true
+    justification: 3.1 Auto-Approval
