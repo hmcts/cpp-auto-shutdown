@@ -1,31 +1,37 @@
 name: Exception request check
 
-# Runs when someone opens or edits an exception request issue. It checks the
-# form and comments; it approves and writes nothing. Issue text is untrusted
-# (the repository is public), so it only ever reaches the scripts through
-# environment variables, never inside a shell command.
+# Replaces the repo-02 check workflow. It validates a request, decides whether it
+# can be auto-approved, and records approved exceptions. Issue text is untrusted
+# (the repository is public), so it only reaches scripts through environment
+# variables, never inside a shell command.
 
 on:
   issues:
     types:
       - opened
       - edited
+      - labeled
 
 permissions:
   contents: read
   issues: write
 
+# Events of the same kind for one issue queue rather than cancel a running write.
 concurrency:
-  group: exception-request-check-${{ github.event.issue.number }}
-  cancel-in-progress: true
+  group: exception-request-${{ github.event.issue.number }}-${{ github.event.action }}-${{ github.event.label.name }}
+  cancel-in-progress: false
 
 jobs:
-  check:
+  process:
     if: >-
       contains(github.event.issue.labels.*.name, 'exception-request') &&
-      github.event.sender.type != 'Bot'
+      github.event.sender.type != 'Bot' &&
+      (github.event.action != 'labeled' ||
+       github.event.label.name == 'approved' ||
+       github.event.label.name == 'denied')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    environment: exception-automation
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -54,68 +60,56 @@ jobs:
           issue-body: ${{ steps.prepare.outputs.body }}
           template-path: .github/ISSUE_TEMPLATE/exception-request.yaml
 
-      - name: Check the request
-        id: check
-        env:
-          PARSED_ISSUE: ${{ steps.parse.outputs.jsonString }}
-          COMMENT_FILE: ${{ runner.temp }}/comment.md
-          JUSTIFICATION_FILE: ${{ runner.temp }}/issue-justification.txt
-        run: node scripts/exceptions/run-check.js
+      - name: Create exception App token
+        id: app-token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ secrets.EXCEPTION_APP_ID }}
+          private-key: ${{ secrets.EXCEPTION_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-members: read
 
-      # Runs after a failed step too, so an edit that can no longer be checked
-      # loses `request-valid` instead of keeping a stale label. It then fails the job.
-      - name: Comment and label
-        if: ${{ !cancelled() }}
+      - name: Process the request
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          ORG: ${{ github.repository_owner }}
+          APPROVER_TEAM: cpp-auto-shutdown-approvers
+          ISSUE: ${{ github.event.issue.number }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          SENDER: ${{ github.event.sender.login }}
+          PARSED_ISSUE: ${{ steps.parse.outputs.jsonString }}
+          JUSTIFICATION_FILE: ${{ runner.temp }}/issue-justification.txt
+        run: node scripts/exceptions/run-approval.js
+
+      # An edit that could not be checked must not keep an old `request-valid`. Label events
+      # are left alone: a failed approval leaves the request pending and approves nothing.
+      - name: Report a request that could not be checked
+        if: ${{ failure() && github.event.action != 'labeled' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ISSUE: ${{ github.event.issue.number }}
-          RESULT: ${{ steps.check.outputs.result }}
-          COMMENT_FILE: ${{ runner.temp }}/comment.md
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          marker='<!-- exception-request-check -->'
-
-          upsert_comment() {
-            local existing
-            existing=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
-              --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- exception-request-check -->"))) | .id' \
-              | sed -n 1p)
-            if [ -n "$existing" ]; then
-              gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F body=@"$COMMENT_FILE" > /dev/null
-            else
-              gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -F body=@"$COMMENT_FILE" > /dev/null
-            fi
-          }
-          add_label() {
-            gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=$1" > /dev/null
-          }
-          remove_label() {
-            local out
-            if ! out=$(gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/$1" 2>&1); then
-              case "$out" in
-                *"HTTP 404"*) ;;
-                *) echo "$out" >&2; return 1 ;;
-              esac
-            fi
-          }
-
-          if [ "$RESULT" = "valid" ]; then
-            upsert_comment
-            add_label "request-valid"
-            remove_label "error-in-form"
-            exit 0
+          body=$(printf '<!-- exception-request-check -->\n**Exception request check: the check could not run.** This request has not been marked valid. Edit the issue to try again, or ask a maintainer to look at the [failed run](%s).\n' "$RUN_URL")
+          existing=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- exception-request-check -->"))) | .id' \
+            | sed -n 1p)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$existing" -f body="$body" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -f body="$body" > /dev/null
           fi
-
-          if [ "$RESULT" != "invalid" ]; then
-            printf '%s\n**Exception request check: the check could not run.** This request has not been marked valid. Edit the issue to try again, or ask a maintainer to look at the [failed run](%s).\n' \
-              "$marker" "$RUN_URL" > "$COMMENT_FILE"
+          if ! out=$(gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/request-valid" 2>&1); then
+            case "$out" in
+              *"HTTP 404"*) ;;
+              *) echo "$out" >&2; exit 1 ;;
+            esac
           fi
-          remove_label "request-valid"
-          add_label "error-in-form"
-          upsert_comment
-          if [ "$RESULT" != "invalid" ]; then
-            echo "The request could not be checked." >&2
-            exit 1
-          fi
+          gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=error-in-form" > /dev/null
