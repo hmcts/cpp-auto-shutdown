@@ -13,3 +13,15 @@ exceptions:
     approved_at: "2026-12-11"
     applied: true
     justification: 3.1 Auto-Approval
+  - request: 23
+    reference: TEST-001
+    stacks:
+      - TESTSTE01
+    start: "2026-12-21"
+    end: "2026-12-24"
+    window: "06:00-23:00"
+    requester: JakeM-Kainos
+    approver: danielwilsonkainos
+    approved_at: "2026-12-11"
+    applied: true
+    justification: Testing
