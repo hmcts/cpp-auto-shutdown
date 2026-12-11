@@ -25,3 +25,15 @@ exceptions:
     approved_at: "2026-12-11"
     applied: true
     justification: Testing
+  - request: 25
+    reference: TEST-001
+    stacks:
+      - TESTDEV01
+    start: "2027-01-04"
+    end: "2027-01-05"
+    window: "06:00-19:00"
+    requester: danielwilsonkainos
+    approver: auto
+    approved_at: "2026-12-11"
+    applied: true
+    justification: 3.5 Correcting
